@@ -1,0 +1,56 @@
+name: Build and Publish Flatpaks
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "37 3 * * *"
+
+permissions:
+  contents: write
+  actions: write
+  pages: write
+  id-token: write
+
+jobs:
+  publish:
+    uses: n-a-m-e/flatpak-build-template/.github/workflows/publish.yml@main
+    with:
+      app-id: com.blackmagic.ResolveStudio
+      source-git: https://github.com/pobthebuilder/resolve-flatpak.git
+      rebuild-trigger: |
+        url resolve-studio https://www.blackmagicdesign.com/api/support/latest-stable-version/davinci-resolve-studio/linux
+        git ffmpeg_encoder_plugin https://github.com/EdvinNilsson/ffmpeg_encoder_plugin.git main
+        git aac_fdk_plugin https://github.com/hexitnz/Resolve-Linux-Studio-AAC-FDK-Encoder-plugin.git main
+      build-script: |
+        cat >> com.blackmagic.ResolveStudio.yaml <<'MANIFEST'
+
+          - name: ffmpeg_encoder_plugin
+            buildsystem: cmake
+            no-make-install: true
+            build-commands:
+              - mkdir -p /app/IOPlugins/ffmpeg_encoder_plugin.dvcp.bundle/Contents/Linux-x86-64/
+              - install -Dm755 ffmpeg_encoder_plugin.dvcp /app/IOPlugins/ffmpeg_encoder_plugin.dvcp.bundle/Contents/Linux-x86-64/ffmpeg_encoder_plugin.dvcp
+            sources:
+              - type: git
+                url: https://github.com/EdvinNilsson/ffmpeg_encoder_plugin.git
+                branch: main
+
+          - name: fdk-aac
+            buildsystem: autotools
+            sources:
+              - type: git
+                url: https://github.com/mstorsjo/fdk-aac.git
+                tag: v2.0.3
+
+          - name: aac_fdk_plugin
+            buildsystem: simple
+            build-commands:
+              - cd src && make clean || true
+              - cd src && sed -i 's/^CC = clang++/CC = g++/; s/ -stdlib=libc++//g' Makefile
+              - cd src && make
+              - install -Dm755 src/bin/aac_fdk_plugin.dvcp /app/IOPlugins/aac_fdk_plugin.dvcp.bundle/Contents/Linux-x86-64/aac_fdk_plugin.dvcp
+            sources:
+              - type: git
+                url: https://github.com/hexitnz/Resolve-Linux-Studio-AAC-FDK-Encoder-plugin.git
+                branch: main
+        MANIFEST
